@@ -1,6 +1,8 @@
 # thock
 
-**Make any text box go thock.** The sound is synthesized with the Web Audio API, so there are no audio files and no dependencies. Every keypress varies slightly in pitch, length, volume and delay.
+**Make any text box go thock.** [**Try it live →**](https://urbanskidawid.github.io/thock/)
+
+The sound is synthesized with the Web Audio API, so there are no audio files and no dependencies. Every keypress varies slightly in pitch, length, volume and delay.
 
 ## Use
 
