@@ -13,15 +13,25 @@
   input[type=text] { box-sizing:border-box; display:block; margin-top:.5rem; width:100%; padding:1rem; font:1.3rem ui-monospace,monospace; background:#05070a; color:#a6e3a1;
     border:1px solid #45475a; border-radius:.6rem; }
   body { place-content:safe center; padding:1.5rem 0; }
+  #wave { display:block; box-sizing:border-box; width:100%; height:6rem; margin-top:.8rem; background:#05070a; border:1px solid #45475a; border-radius:.6rem; }
+  #settings { display:grid; grid-template-columns:repeat(auto-fit,minmax(13rem,1fr)); column-gap:1.5rem; }
   .head { display:flex; justify-content:space-between; align-items:center; margin:1rem 0 .5rem; }
   pre { margin:0; padding:1rem; white-space:pre-wrap; overflow-wrap:anywhere; background:#05070a; border:1px solid #45475a; border-radius:.6rem; font-size:.8rem; line-height:1.6; }
 </style>
 <main>
   <label for="box">Type something:</label>
   <input id="box" type="text" placeholder="$ thock thock" autocomplete="off" spellcheck="false" autofocus>
+  <canvas id="wave" role="img" aria-label="Sound wave of the last keypress"></canvas>
   <div id="bodies"></div>
-  <label>Volume <output id="volume-out">1</output><input id="volume" type="range" min="0" max="1.5" step="0.1" value="1"></label>
-  <label>Variation <output id="vary-out">1</output><input id="vary" type="range" min="0" max="3" step="0.1" value="1"></label>
+  <div class="head"><span>Customise <b id="name"></b>:</span><button id="reset">Reset</button></div>
+  <div id="settings">
+    <label>Volume <output id="volume-out">1</output><input id="volume" type="range" min="0" max="1.5" step="0.1" value="1"></label>
+    <label>Variation <output id="vary-out">1</output><input id="vary" type="range" min="0" max="3" step="0.1" value="1"></label>
+    <label>Pitch <output id="pitch-out">1</output><input id="pitch" type="range" min="0.5" max="2" step="0.05" value="1"></label>
+    <label>Length <output id="length-out">1</output><input id="length" type="range" min="0.5" max="2.5" step="0.1" value="1"></label>
+    <label>Brightness <output id="bright-out">1</output><input id="bright" type="range" min="0.2" max="2" step="0.1" value="1"></label>
+    <label>Key release <output id="release-out">1</output><input id="release" type="range" min="0" max="2" step="0.1" value="1"></label>
+  </div>
   <div class="head"><span>Copy &amp; paste into your page:</span><button id="copy">Copy</button></div>
   <pre><code id="code"></code></pre>
 </main>
@@ -29,7 +39,62 @@
 <script>
   const box = document.getElementById('box');
   const options = { body: 'plastic', volume: 1, vary: 1 };
+  const extras = ['pitch', 'length', 'bright', 'release'];
   thock(box, options);
+
+  // demo only: give thock an audio context whose output passes through an analyser, so the wave can be drawn
+  let audio, tap;
+  window.AudioContext = class extends AudioContext {
+    get destination() {
+      if (!tap) {
+        audio = this;
+        tap = this.createAnalyser();
+        tap.fftSize = 16384;
+        tap.connect(super.destination);
+      }
+      return tap;
+    }
+  };
+
+  const wave = document.getElementById('wave');
+  const span = 0.25;  // seconds shown
+  let from = -1, giveUp = 0, frame = 0;
+
+  function draw() {
+    const w = wave.width = wave.clientWidth * devicePixelRatio;
+    const h = wave.height = wave.clientHeight * devicePixelRatio;
+    const g = wave.getContext('2d');
+    g.fillStyle = '#a6e3a1';
+    let samples = [], first = 0;
+    if (tap) {
+      samples = new Float32Array(tap.fftSize);
+      tap.getFloatTimeDomainData(samples);
+      first = Math.round(samples.length - (audio.currentTime - from) * audio.sampleRate);
+    }
+    const step = tap ? span * audio.sampleRate / w : 0;
+    for (let x = 0; x < w; x++) {
+      // each column covers the lowest to the highest sample in its slice; the edges are the loudest a speaker can go
+      let low = 0, high = 0;
+      for (let i = Math.max(0, first + Math.floor(x * step)); i < first + (x + 1) * step && i < samples.length; i++) {
+        low = Math.min(low, samples[i]);
+        high = Math.max(high, samples[i]);
+      }
+      const top = h / 2 * (1 - Math.min(1, high)), bottom = h / 2 * (1 + Math.min(1, -low));
+      g.fillRect(x, top, 1, Math.max(devicePixelRatio, bottom - top));
+    }
+    // follow the sound until the window is full, then keep the picture
+    frame = tap && audio.currentTime < from + span && performance.now() < giveUp ? requestAnimationFrame(draw) : 0;
+  }
+
+  function capture() {
+    if (!tap) return;
+    from = audio.currentTime;
+    giveUp = performance.now() + 2000;  // in case the browser never starts the audio
+    if (!frame) frame = requestAnimationFrame(draw);
+  }
+  box.addEventListener('input', capture);
+  box.addEventListener('keyup', () => { if (!frame) capture(); });  // a late release gets its own picture
+  draw();
 
   // the snippet always matches the current selection
   const code = document.getElementById('code');
@@ -40,13 +105,17 @@
       `<script src="${src}"><\/script>`,
       '<script>',
       "  thock(document.getElementById('my-input'), {",
-      `    body: '${options.body}',`,
-      `    volume: ${options.volume},`,
-      `    vary: ${options.vary}`,
+      [`    body: '${options.body}'`,
+       `    volume: ${options.volume}`,
+       `    vary: ${options.vary}`,
+       // the rest only when changed, to keep the snippet short
+       ...extras.filter(id => (options[id] ?? 1) !== 1).map(id => `    ${id}: ${options[id]}`)
+      ].join(',\n'),
       '  });',
       '<\/script>'
     ].join('\n');
     document.getElementById('copy').textContent = 'Copy';
+    document.getElementById('name').textContent = options.body;
   }
   render();
 
@@ -60,6 +129,12 @@
     }
   });
 
+  // fake one keypress without changing the text
+  function preview() {
+    box.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data: 'a' }));
+    setTimeout(() => box.dispatchEvent(new KeyboardEvent('keyup')), 90);
+  }
+
   for (const name of thock.bodies) {
     const button = document.createElement('button');
     button.textContent = name;
@@ -69,18 +144,25 @@
       options.body = name;
       render();
       for (const other of button.parentNode.children) other.setAttribute('aria-pressed', other === button);
-      // preview: fake one keypress without changing the text
-      box.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data: 'a' }));
-      setTimeout(() => box.dispatchEvent(new KeyboardEvent('keyup')), 90);
+      preview();
     });
     document.getElementById('bodies').append(button);
   }
 
-  for (const id of ['volume', 'vary'])
-    document.getElementById(id).addEventListener('input', e => {
-      options[id] = +e.target.value;
-      document.getElementById(id + '-out').value = e.target.value;
-      render();
-    });
+  const sliders = ['volume', 'vary', ...extras].map(id => document.getElementById(id));
+  function set(slider, value) {
+    slider.value = value;
+    options[slider.id] = +slider.value;
+    document.getElementById(slider.id + '-out').value = slider.value;
+    render();
+  }
+  for (const slider of sliders) {
+    slider.addEventListener('input', () => set(slider, slider.value));
+    slider.addEventListener('change', preview);  // hear it when you let go
+  }
+  document.getElementById('reset').addEventListener('click', () => {
+    for (const slider of sliders) set(slider, 1);
+    preview();
+  });
 </script>
 </html>

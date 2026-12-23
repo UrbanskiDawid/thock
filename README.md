@@ -14,7 +14,7 @@ The sound is synthesized with the Web Audio API, so there are no audio files and
 </script>
 ```
 
-Open `index.html` to try every body type, with volume and variation sliders.
+Open `index.html` to try every body type, with sliders for every setting.
 
 ## Examples
 
@@ -31,6 +31,9 @@ thock(el, { vary: 3 });
 // a different sound
 thock(el, { body: 'marble' });
 
+// customise it: deeper, longer and softer
+thock(el, { body: 'linear', pitch: 0.8, length: 1.4, bright: 0.6 });
+
 // turn it off again
 const detach = thock(el);
 detach();
@@ -45,8 +48,16 @@ detach();
 | `body`   | `'plastic'` | Sound type, see below            |
 | `volume` | `1`     | Loudness; `0` mutes                  |
 | `vary`   | `1`     | Amount of random variation; `0` off  |
+| `pitch`  | `1`     | Higher or lower; `2` is an octave up |
+| `length` | `1`     | How long each sound rings            |
+| `bright` | `1`     | More or less treble                  |
+| `release` | `1`    | Loudness of the key-up; `0` off      |
+
+Every option works with every body type.
 
 Body types (also listed in `thock.bodies`): `plastic`, `classic`, `deep`, `butter`, `marble`, `wood`, `bubble`, `dome`, `ping`, `kick`, `typewriter`.
+
+Realistic switches: `linear`, `tactile`, `clicky`. These also give every key its own voice, so the same key always sounds alike.
 
 Delete, space and line breaks sound deeper. Releasing a key plays a softer tick.
 
