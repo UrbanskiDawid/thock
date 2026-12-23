@@ -12,19 +12,53 @@
   input[type=range] { display:block; width:100%; padding:0; margin:.3rem 0 1rem; }
   input[type=text] { box-sizing:border-box; display:block; margin-top:.5rem; width:100%; padding:1rem; font:1.3rem ui-monospace,monospace; background:#05070a; color:#a6e3a1;
     border:1px solid #45475a; border-radius:.6rem; }
+  body { place-content:safe center; padding:1.5rem 0; }
+  .head { display:flex; justify-content:space-between; align-items:center; margin:1rem 0 .5rem; }
+  pre { margin:0; padding:1rem; white-space:pre-wrap; overflow-wrap:anywhere; background:#05070a; border:1px solid #45475a; border-radius:.6rem; font-size:.8rem; line-height:1.6; }
 </style>
 <main>
   <label for="box">Type something:</label>
   <input id="box" type="text" placeholder="$ thock thock" autocomplete="off" spellcheck="false" autofocus>
   <div id="bodies"></div>
-  <label>Volume <input id="volume" type="range" min="0" max="1.5" step="0.1" value="1"></label>
-  <label>Variation <input id="vary" type="range" min="0" max="3" step="0.1" value="1"></label>
+  <label>Volume <output id="volume-out">1</output><input id="volume" type="range" min="0" max="1.5" step="0.1" value="1"></label>
+  <label>Variation <output id="vary-out">1</output><input id="vary" type="range" min="0" max="3" step="0.1" value="1"></label>
+  <div class="head"><span>Copy &amp; paste into your page:</span><button id="copy">Copy</button></div>
+  <pre><code id="code"></code></pre>
 </main>
 <script src="thock.min.js"></script>
 <script>
   const box = document.getElementById('box');
   const options = { body: 'plastic', volume: 1, vary: 1 };
   thock(box, options);
+
+  // the snippet always matches the current selection
+  const code = document.getElementById('code');
+  const src = 'https://urbanskidawid.github.io/thock/thock.min.js';
+  function render() {
+    code.textContent = [
+      '<input id="my-input" type="text">',
+      `<script src="${src}"><\/script>`,
+      '<script>',
+      "  thock(document.getElementById('my-input'), {",
+      `    body: '${options.body}',`,
+      `    volume: ${options.volume},`,
+      `    vary: ${options.vary}`,
+      '  });',
+      '<\/script>'
+    ].join('\n');
+    document.getElementById('copy').textContent = 'Copy';
+  }
+  render();
+
+  document.getElementById('copy').addEventListener('click', async e => {
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+      e.target.textContent = 'Copied!';
+    } catch {
+      getSelection().selectAllChildren(code);  // clipboard blocked: select it for a manual copy
+      e.target.textContent = 'Press Ctrl/Cmd+C';
+    }
+  });
 
   for (const name of thock.bodies) {
     const button = document.createElement('button');
@@ -33,6 +67,7 @@
     button.addEventListener('mousedown', e => e.preventDefault());  // keep the cursor in the box
     button.addEventListener('click', () => {
       options.body = name;
+      render();
       for (const other of button.parentNode.children) other.setAttribute('aria-pressed', other === button);
       // preview: fake one keypress without changing the text
       box.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data: 'a' }));
@@ -42,6 +77,10 @@
   }
 
   for (const id of ['volume', 'vary'])
-    document.getElementById(id).addEventListener('input', e => options[id] = +e.target.value);
+    document.getElementById(id).addEventListener('input', e => {
+      options[id] = +e.target.value;
+      document.getElementById(id + '-out').value = e.target.value;
+      render();
+    });
 </script>
 </html>
