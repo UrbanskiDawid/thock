@@ -2,26 +2,32 @@
 
 **Make any text box go thock.** [**Try it live →**](https://urbanskidawid.github.io/thock/)
 
-The sound is synthesized with the Web Audio API, so there are no audio files and no dependencies. Every keypress varies slightly in pitch, length, volume and delay.
+Mechanical keyboard sounds for your web page. 1.9 kB gzipped, no dependencies, no audio files: every sound is synthesized with the Web Audio API and varies slightly, like real typing.
 
-## Use
+## Quick start
+
+Paste this at the end of your page and start typing:
 
 ```html
-<textarea id="box"></textarea>
-<script src="thock.min.js"></script>
+<script src="https://urbanskidawid.github.io/thock/thock.min.js"></script>
 <script>
-  const detach = thock(document.getElementById('box'));
+  thock(document);  // every text box on the page
 </script>
 ```
 
-Open `index.html` to try every body type, with sliders for every setting.
+Or install it with `npm install thock`:
+
+```js
+import thock from 'thock';
+
+thock(document.querySelector('textarea'));
+```
+
+The [demo](https://urbanskidawid.github.io/thock/) lets you try every sound and setting, and gives you the code to copy.
 
 ## Examples
 
 ```js
-// every input and textarea on the page
-document.querySelectorAll('input, textarea').forEach(el => thock(el));
-
 // quiet and consistent, for the office
 thock(el, { volume: 0.3, vary: 0.3 });
 
@@ -41,7 +47,7 @@ detach();
 
 ## API
 
-`thock(element, options)` attaches the sound to a `textarea` or text `input` and returns a function that detaches it.
+`thock(element, options)` attaches the sound to a text box, or to every text box inside an element or `document`, including ones added later. It returns a function that detaches it.
 
 | Option   | Default | Meaning                              |
 |----------|---------|--------------------------------------|
@@ -53,11 +59,12 @@ detach();
 | `bright` | `1`     | More or less treble                  |
 | `release` | `1`    | Loudness of the key-up; `0` off      |
 
-Every option works with every body type.
+Every option works with every body type. Options are read on every key press, so you can change the object you passed in at any time.
 
-Body types (also listed in `thock.bodies`): `plastic`, `classic`, `deep`, `butter`, `marble`, `wood`, `bubble`, `dome`, `ping`, `kick`, `typewriter`.
+Body types (also listed in `thock.bodies`):
 
-Realistic switches: `linear`, `tactile`, `clicky`. These also give every key its own voice, so the same key always sounds alike.
+- Simple: `plastic`, `deep`, `marble`, `bubble`, `typewriter`.
+- Realistic switches: `linear`, `tactile`, `clicky`. These also give every key its own voice, so the same key always sounds alike. In password boxes all letters share one voice, so the sound does not give them away.
 
 Delete, space and line breaks sound deeper. Releasing a key plays a softer tick.
 

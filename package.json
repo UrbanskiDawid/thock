@@ -2,8 +2,19 @@
   "name": "thock",
   "version": "1.0.0",
   "description": "Make any text box go thock: tiny mechanical keyboard sounds in JavaScript",
-  "main": "thock.js",
+  "keywords": ["keyboard", "typing", "sound", "mechanical-keyboard", "web-audio", "textarea", "input"],
+  "author": "Dawid Urbański",
   "license": "MIT",
-  "scripts": { "build": "terser thock.js -c -m -o thock.min.js" },
+  "homepage": "https://urbanskidawid.github.io/thock/",
+  "repository": { "type": "git", "url": "git+https://github.com/UrbanskiDawid/thock.git" },
+  "main": "thock.js",
+  "types": "thock.d.ts",
+  "unpkg": "thock.min.js",
+  "jsdelivr": "thock.min.js",
+  "files": ["thock.js", "thock.min.js", "thock.d.ts"],
+  "scripts": {
+    "build": "terser thock.js -c -m -o thock.min.js",
+    "prepublishOnly": "npm run build"
+  },
   "devDependencies": { "terser": "^5" }
 }

@@ -1,38 +1,12 @@
-// thock.js: typing sounds for a text box. Usage: const detach = thock(element, { body: 'plastic', volume: 1, vary: 1 });
+// thock.js: typing sounds for text boxes. Usage: const detach = thock(element, { body: 'plastic', volume: 1, vary: 1 });
 (() => {
-  let ctx, out, comp, noise;
-
-  // browsers only allow audio after a key press or tap, so set it up lazily
-  function wake() {
-    if (!ctx) {
-      ctx = new AudioContext();
-      out = ctx.createBiquadFilter();
-      out.type = 'lowpass';
-      out.frequency.value = 2800;
-      comp = ctx.createDynamicsCompressor();
-      const gain = ctx.createGain();
-      gain.gain.value = 1.8;
-      out.connect(comp).connect(gain).connect(ctx.destination);
-      noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
-      const d = noise.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    }
-    if (ctx.state === 'suspended') ctx.resume();
-  }
-
-  // body presets: [wave, pitch in Hz, pitch bend, peak, length in seconds]
+  // simple sounds are mostly one tone: [pitch in Hz, peak, length in seconds, wave, pitch bend]
   const bodies = {
-    plastic:    ['triangle', 340, 1.4,  0.45, 0.04],
-    classic:    ['sine',     170, 1.5,  0.55, 0.09],
-    deep:       ['sine',     115, 1.6,  0.7,  0.13],
-    butter:     ['sine',     150, 1.15, 0.55, 0.12],
-    marble:     ['sine',     270, 1.8,  0.5,  0.06],
-    wood:       ['triangle', 230, 1.3,  0.55, 0.055],
-    bubble:     ['sine',     260, 0.5,  0.5,  0.08],
-    dome:       ['sine',     120, 1.05, 0.65, 0.05],
-    ping:       ['sine',     560, 1.02, 0.25, 0.14],
-    kick:       ['sine',     90,  3,    0.7,  0.14],
-    typewriter: ['square',   210, 1.5,  0.2,  0.035]
+    plastic:    [340, 0.45, 0.04,  'triangle', 1.4],
+    deep:       [115, 0.7,  0.13,  'sine',     1.6],
+    marble:     [270, 0.5,  0.06,  'sine',     1.8],
+    bubble:     [260, 0.5,  0.08,  'sine',     0.5],
+    typewriter: [210, 0.2,  0.035, 'square',   1.5]
   };
 
   // realistic switches are built from hits: layers of [Hz, Q, peak, length in seconds]
@@ -47,13 +21,77 @@
     bump:   [[1600, 2, 0.5, 0.006], [2700, 2, 0.4, 0.005]],
     rattle: [[3700, 3, 0.5, 0.006], [6000, 3, 0.4, 0.005]]
   };
-  // what each switch does on [press, release]: [hit, delay in ms, gain]
+  // what each switch does on press and release: [hit, delay in ms, gain]
   const switches = {
-    linear:  [[['bottom', 0, 1]],                       [['top', 0, 0.6]]],
-    tactile: [[['bump', 0, 0.5], ['bottom', 8, 0.9]],   [['bump', 0, 0.3], ['top', 6, 0.55]]],
-    clicky:  [[['click', 0, 1], ['bottom', 10, 0.75]],  [['click', 0, 0.5], ['top', 7, 0.45]]]
+    linear:  { press: [['bottom', 0, 1]],                      release: [['top', 0, 0.6]] },
+    tactile: { press: [['bump', 0, 0.5], ['bottom', 8, 0.9]],  release: [['bump', 0, 0.3], ['top', 6, 0.55]] },
+    clicky:  { press: [['click', 0, 1], ['bottom', 10, 0.75]], release: [['click', 0, 0.5], ['top', 7, 0.45]] }
   };
   const bigKey = [['rattle', 9, 0.35], ['bottom', 15, 0.25], ['rattle', 18, 0.2]];  // stabilizers: ticks and a second thump
+
+  let ctx, output, soft, noise;  // soft is output behind a lowpass
+
+  // browsers only allow audio after a key press or tap, so set it up lazily
+  function wake() {
+    if (!ctx) {
+      ctx = new AudioContext();
+      output = ctx.createDynamicsCompressor();
+      const gain = ctx.createGain();
+      gain.gain.value = 1.8;
+      output.connect(gain).connect(ctx.destination);
+      soft = ctx.createBiquadFilter();
+      soft.type = 'lowpass';
+      soft.frequency.value = 2800;
+      soft.connect(output);
+      noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+      noise.getChannelData(0).forEach((_, i, samples) => { samples[i] = Math.random() * 2 - 1; });
+    }
+    if (ctx.state === 'suspended') ctx.resume();
+  }
+
+  // the building blocks: play a source that rises quickly and dies away, `at` says where and when
+  function fade(source, { dest, t, attack }, peak, length) {
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + length);
+    source.connect(g).connect(dest);
+  }
+
+  function tone(at, freq, peak, length, wave = 'sine', bend = 1) {
+    const o = ctx.createOscillator();
+    o.type = wave;
+    o.frequency.value = freq;
+    if (bend !== 1) {  // slide into the pitch
+      o.frequency.setValueAtTime(freq * bend, at.t);
+      o.frequency.exponentialRampToValueAtTime(freq, at.t + 0.015);
+    }
+    fade(o, at, peak, length);
+    o.start(at.t);
+    o.stop(at.t + length);
+  }
+
+  function tick(at, freq, q, peak, length, offset = Math.random() * 0.8) {
+    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter();
+    s.buffer = noise;
+    s.loop = true;
+    f.type = 'bandpass';
+    f.frequency.value = freq;
+    f.Q.value = q;
+    fade(s.connect(f), at, peak, length);
+    s.start(at.t, offset);
+    s.stop(at.t + length);
+  }
+
+  function playSoft([freq, peak, length, wave, bend], { dest, jitter, released, ...k }) {
+    const at = { dest, t: ctx.currentTime + Math.max(0, jitter(1) - 1) * 0.012, attack: 0.002 };
+    const pitch = k.pitch * jitter(0.07) * (released ? 1.5 : 1);
+    const len = k.length * jitter(0.18);
+    const vol = k.volume * jitter(0.18) * (released ? 0.3 : 1);
+    tone(at, freq * pitch, peak * vol, length * len, wave, bend);                     // body
+    tone(at, 410 * pitch * jitter(0.04), 0.18 * vol, 0.045 * len, 'sine', 1.5);       // case
+    tick(at, 1500 * pitch * jitter(0.1), 0.9, 0.7 * vol, 0.022 * len);                // contact
+  }
 
   // a fixed number from -1 to 1 for each key and layer, so every key keeps its own voice
   function voice(key, layer) {
@@ -63,57 +101,34 @@
     return ((h ^ (h >>> 13)) >>> 0) / 0x7fffffff - 1;
   }
 
-  window.thock = (el, options = {}) => {
-    const jitter = a => 1 + (Math.random() * 2 - 1) * a * (options.vary ?? 1);
-
-    // one keypress on a realistic switch
-    function strike([press, up], size, release, key, { volume, tune, length: stretch, dest }) {
-      const pitch = tune * size * (1 + 0.06 * voice(key, 0)) * jitter(0.01);
-      const len = stretch * jitter(0.1) / size;
-      const vol = 0.7 * volume * jitter(0.15);  // 0.7 matches the loudness of the other bodies
-      const list = release ? up : press;
-      for (const [hit, delay, gain] of size < 1 ? [...list, ...bigKey] : list) {
-        const t = ctx.currentTime + delay * jitter(0.15) / 1000;
-        const s = ctx.createBufferSource();
-        s.buffer = noise;
-        s.loop = true;
-        s.start(t, Math.random() * 0.8);
-        s.stop(t + 0.1 * len);
-        hits[hit].forEach(([freq, q, peak, length], i) => {
-          const g = ctx.createGain(), end = t + length * len;
-          g.gain.setValueAtTime(0.0001, t);
-          g.gain.exponentialRampToValueAtTime(peak * gain * vol * (1 + 0.3 * voice(key, i + 1)), t + 0.0006);
-          g.gain.exponentialRampToValueAtTime(0.0001, end);
-          g.gain.setValueAtTime(0, end);
-          g.connect(dest);
-          if (q) {
-            const f = ctx.createBiquadFilter();
-            f.type = 'bandpass';
-            f.frequency.value = freq * pitch;
-            f.Q.value = q;
-            s.connect(f).connect(g);
-          } else {
-            const o = ctx.createOscillator();
-            o.frequency.value = freq * pitch;
-            o.connect(g);
-            o.start(t);
-            o.stop(end);
-          }
-        });
-      }
+  function playSwitch({ press, release }, { dest, jitter, released, key, big, ...k }) {
+    const pitch = k.pitch * (1 + 0.06 * voice(key, 0)) * jitter(0.01);
+    const len = k.length * jitter(0.1);
+    const vol = 0.7 * k.volume * jitter(0.15);  // 0.7 matches the loudness of the simple sounds
+    const list = released ? release : press;
+    for (const [hit, delay, gain] of big ? [...list, ...bigKey] : list) {
+      const at = { dest, t: ctx.currentTime + delay * jitter(0.15) / 1000, attack: 0.0006 };
+      const offset = Math.random() * 0.8;  // all layers of a hit share the same noise
+      hits[hit].forEach(([freq, q, peak, length], i) => {
+        const loud = peak * gain * vol * (1 + 0.3 * voice(key, i + 1));
+        if (q) tick(at, freq * pitch, q, loud, length * len, offset);
+        else tone(at, freq * pitch, loud, length * len);
+      });
     }
+  }
 
-    // one keypress: size < 1 is a deeper key, release is the softer upstroke
-    function play(size = 1, release = false, key = '') {
+  function thock(el, options = {}) {
+    // size < 1 is a bigger, deeper key; released is the softer upstroke
+    function play({ size, key }, released = false) {
       // options are read on every press, so they can be changed while attached
-      const { body = 'plastic', pitch: tune = 1, length: stretch = 1, bright = 1 } = options;
-      const volume = (options.volume ?? 1) * (release ? options.release ?? 1 : 1);
-      if (volume <= 0) return;
+      const { body = 'plastic', volume = 1, vary = 1, pitch = 1, length = 1, bright = 1, release = 1 } = options;
+      const loud = volume * (released ? release : 1);
+      if (loud <= 0) return;
       wake();
 
-      // realistic switches skip the lowpass; bright turns everything above about 1 kHz up or down
-      let dest = switches[body] ? comp : out;
-      if (bright !== 1) {
+      const real = switches[body];
+      let dest = real ? output : soft;
+      if (bright !== 1) {  // turn everything above about 1 kHz up or down
         const shelf = ctx.createBiquadFilter();
         shelf.type = 'highshelf';
         shelf.frequency.value = 1000;
@@ -121,61 +136,38 @@
         shelf.connect(dest);
         dest = shelf;
       }
-      if (switches[body]) {
-        const level = volume / Math.max(bright, 1) ** 1.3;  // they are mostly treble, so keep extra treble from adding loudness
-        return strike(switches[body], size, release, key, { volume: level, tune, length: stretch, dest });
-      }
-      const t = ctx.currentTime + Math.max(0, jitter(1) - 1) * 0.012;
-      const pitch = tune * size * jitter(0.07) * (release ? 1.5 : 1);
-      const len = stretch * jitter(0.18) / size;
-      const vol = volume * jitter(0.18) * (release ? 0.3 : 1);
-
-      const env = (peak, length) => {
-        const g = ctx.createGain();
-        g.gain.setValueAtTime(0.0001, t);
-        g.gain.exponentialRampToValueAtTime(peak * vol, t + 0.002);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + length * len);
-        g.connect(dest);
-        return g;
-      };
-      const tone = (type, freq, bend, peak, length) => {
-        const o = ctx.createOscillator();
-        o.type = type;
-        o.frequency.setValueAtTime(freq * bend, t);
-        o.frequency.exponentialRampToValueAtTime(freq, t + 0.015);
-        o.connect(env(peak, length));
-        o.start(t);
-        o.stop(t + length * len + 0.02);
-      };
-
-      const [wave, freq, bend, peak, length] = bodies[body] || bodies.plastic;
-      tone(wave, freq * pitch, bend, peak, length);                // body
-      tone('sine', 410 * pitch * jitter(0.04), 1.5, 0.18, 0.045);  // case
-
-      const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(); // contact
-      s.buffer = noise;
-      f.type = 'bandpass';
-      f.frequency.value = 1500 * pitch * jitter(0.1);
-      f.Q.value = 0.9;
-      s.connect(f).connect(env(0.7, 0.022));
-      s.start(t, Math.random() * 0.8, 0.022 * len + 0.02);
+      const jitter = amount => 1 + (Math.random() * 2 - 1) * amount * vary;
+      const press = { dest, jitter, released, key, big: size < 1, pitch: pitch * size, length: length / size, volume: loud };
+      if (real) {
+        press.volume /= Math.max(bright, 1) ** 1.3;  // switches are mostly treble, so keep extra treble from adding loudness
+        playSwitch(real, press);
+      } else playSoft(bodies[body] || bodies.plastic, press);
     }
 
-    let pressed = 0, key = '', code;  // size and name of the last key, so its release matches
+    let code = '';           // the key going down; phone keyboards send none
+    const held = new Map();  // keys that made a sound, so each release matches its press
     const on = {
       keydown: e => { code = e.code; wake(); },
       input: e => {
-        pressed = e.inputType.startsWith('delete') ? 0.85
-                : /LineBreak|Paragraph/.test(e.inputType) ? 0.78
-                : e.data === ' ' ? 0.7 : 1;
-        key = code || e.data || '';  // phone keyboards send no code
-        play(pressed, false, key);
+        const type = e.inputType;
+        if (!type) return;  // not typing: a checkbox, a slider or a script
+        const size = type.startsWith('delete') ? 0.85 : /LineBreak|Paragraph/.test(type) ? 0.78 : e.data === ' ' ? 0.7 : 1;
+        // in password boxes all keys share one voice, so the sound does not give them away
+        const key = e.target.type === 'password' ? '' : code || e.data || '';
+        held.set(code, { size, key });
+        play({ size, key });
       },
-      keyup: () => { if (pressed) play(pressed, true, key); pressed = 0; }
+      keyup: e => {
+        if (held.has(e.code)) play(held.get(e.code), true);
+        held.delete(e.code);
+      }
     };
     for (const k in on) el.addEventListener(k, on[k]);
     return () => { for (const k in on) el.removeEventListener(k, on[k]); };
-  };
+  }
 
-  window.thock.bodies = [...Object.keys(bodies), ...Object.keys(switches)];
+  thock.bodies = [...Object.keys(bodies), ...Object.keys(switches)];
+
+  if (typeof module === 'object' && module.exports) module.exports = thock;
+  else window.thock = thock;
 })();
