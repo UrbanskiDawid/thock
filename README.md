@@ -15,14 +15,6 @@ Paste this at the end of your page and start typing:
 </script>
 ```
 
-Or install it with `npm install thock`:
-
-```js
-import thock from 'thock';
-
-thock(document.querySelector('textarea'));
-```
-
 The [demo](https://urbanskidawid.github.io/thock/) lets you try every sound and setting, and gives you the code to copy.
 
 ## Examples
