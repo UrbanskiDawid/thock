@@ -1,4 +1,4 @@
-// thock.js: typing sounds for a text box. Usage: const detach = thock(element, { volume: 1, vary: 1 });
+// thock.js: typing sounds for a text box. Usage: const detach = thock(element, { body: 'plastic', volume: 1, vary: 1 });
 (() => {
   let ctx, out, noise;
 
@@ -19,11 +19,28 @@
     if (ctx.state === 'suspended') ctx.resume();
   }
 
-  window.thock = (el, { volume = 1, vary = 1 } = {}) => {
-    const jitter = a => 1 + (Math.random() * 2 - 1) * a * vary;
+  // body presets: [wave, pitch in Hz, pitch bend, peak, length in seconds]
+  const bodies = {
+    plastic:    ['triangle', 340, 1.4,  0.45, 0.04],
+    classic:    ['sine',     170, 1.5,  0.55, 0.09],
+    deep:       ['sine',     115, 1.6,  0.7,  0.13],
+    butter:     ['sine',     150, 1.15, 0.55, 0.12],
+    marble:     ['sine',     270, 1.8,  0.5,  0.06],
+    wood:       ['triangle', 230, 1.3,  0.55, 0.055],
+    bubble:     ['sine',     260, 0.5,  0.5,  0.08],
+    dome:       ['sine',     120, 1.05, 0.65, 0.05],
+    ping:       ['sine',     560, 1.02, 0.25, 0.14],
+    kick:       ['sine',     90,  3,    0.7,  0.14],
+    typewriter: ['square',   210, 1.5,  0.2,  0.035]
+  };
+
+  window.thock = (el, options = {}) => {
+    const jitter = a => 1 + (Math.random() * 2 - 1) * a * (options.vary ?? 1);
 
     // one keypress: size < 1 is a deeper key, release is the softer upstroke
     function play(size = 1, release = false) {
+      // options are read on every press, so they can be changed while attached
+      const { volume = 1, body = 'plastic' } = options;
       if (volume <= 0) return;
       wake();
       const t = ctx.currentTime + Math.max(0, jitter(1) - 1) * 0.012;
@@ -49,7 +66,8 @@
         o.stop(t + length * len + 0.02);
       };
 
-      tone('triangle', 340 * pitch, 1.4, 0.45, 0.04);              // plastic body
+      const [wave, freq, bend, peak, length] = bodies[body] || bodies.plastic;
+      tone(wave, freq * pitch, bend, peak, length);                // body
       tone('sine', 410 * pitch * jitter(0.04), 1.5, 0.18, 0.045);  // case
 
       const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(); // contact
@@ -75,4 +93,6 @@
     for (const k in on) el.addEventListener(k, on[k]);
     return () => { for (const k in on) el.removeEventListener(k, on[k]); };
   };
+
+  window.thock.bodies = Object.keys(bodies);
 })();

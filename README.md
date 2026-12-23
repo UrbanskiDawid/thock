@@ -12,7 +12,7 @@
 </script>
 ```
 
-Open `index.html` to try it.
+Open `index.html` to try every body type, with volume and variation sliders.
 
 ## Examples
 
@@ -26,6 +26,9 @@ thock(el, { volume: 0.3, vary: 0.3 });
 // chaos mode
 thock(el, { vary: 3 });
 
+// a different sound
+thock(el, { body: 'marble' });
+
 // turn it off again
 const detach = thock(el);
 detach();
@@ -37,8 +40,11 @@ detach();
 
 | Option   | Default | Meaning                              |
 |----------|---------|--------------------------------------|
+| `body`   | `'plastic'` | Sound type, see below            |
 | `volume` | `1`     | Loudness; `0` mutes                  |
 | `vary`   | `1`     | Amount of random variation; `0` off  |
+
+Body types (also listed in `thock.bodies`): `plastic`, `classic`, `deep`, `butter`, `marble`, `wood`, `bubble`, `dome`, `ping`, `kick`, `typewriter`.
 
 Delete, space and line breaks sound deeper. Releasing a key plays a softer tick.
 
