@@ -1,6 +1,6 @@
 # thock
 
-Tiny mechanical keyboard sounds for text boxes. The sound is synthesized with the Web Audio API, so there are no audio files and no dependencies. Every keypress varies slightly in pitch, length, volume and delay.
+**Make any text box go thock.** The sound is synthesized with the Web Audio API, so there are no audio files and no dependencies. Every keypress varies slightly in pitch, length, volume and delay.
 
 ## Use
 
@@ -13,6 +13,23 @@ Tiny mechanical keyboard sounds for text boxes. The sound is synthesized with th
 ```
 
 Open `index.html` to try it.
+
+## Examples
+
+```js
+// every input and textarea on the page
+document.querySelectorAll('input, textarea').forEach(el => thock(el));
+
+// quiet and consistent, for the office
+thock(el, { volume: 0.3, vary: 0.3 });
+
+// chaos mode
+thock(el, { vary: 3 });
+
+// turn it off again
+const detach = thock(el);
+detach();
+```
 
 ## API
 

@@ -1,7 +1,7 @@
 {
   "name": "thock",
   "version": "1.0.0",
-  "description": "Tiny mechanical keyboard typing sounds for text boxes, synthesized with Web Audio",
+  "description": "Make any text box go thock: tiny mechanical keyboard sounds in JavaScript",
   "main": "thock.js",
   "license": "MIT",
   "scripts": { "build": "terser thock.js -c -m -o thock.min.js" },
